@@ -161,7 +161,8 @@ public final class Commands implements TabExecutor {
             double v = plugin.leaderboards.valueOf(d, norm, kit == null ? null : kit.id);
             if (!norm.equals("elo") && v <= 0) break;
             String val = kit == null ? plugin.leaderboards.formatValue(d, norm, v) : Game.num(v);
-            lang.send(p, "Top.Line", "rank", rank++, "player", d.name, "value", val);
+            String lineKey = kit == null && plugin.leaderboards.isActiveStreak(d, norm, v) ? "Top.Line-Active-Streak" : "Top.Line";
+            lang.send(p, lineKey, "rank", rank++, "player", d.name, "value", val);
         }
         if (rank == 1) lang.send(p, "Top.Empty");
         lang.send(p, "Top.Footer");

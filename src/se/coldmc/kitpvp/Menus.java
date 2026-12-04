@@ -1319,8 +1319,11 @@ public final class Menus implements Listener {
         Ranked.Tier tier = plugin.ranked.tierOf(d);
         String val = plugin.leaderboards.formatValue(d, board, value);
         ItemStack head = playerHead(d.uuid, d.name);
+        String nameKey = plugin.leaderboards.isActiveStreak(d, board, value)
+                ? "Menus.Leaderboards.Entry.Name-Active-Streak"
+                : "Menus.Leaderboards.Entry.Name";
         return named(head,
-                lang.text("Menus.Leaderboards.Entry.Name", "medal", medal, "rank", rank, "player", d.name),
+                lang.text(nameKey, "medal", medal, "rank", rank, "player", d.name),
                 lang.lore("Menus.Leaderboards.Entry.Lore",
                         "value", val,
                         "tier", tier.label(),

@@ -169,6 +169,7 @@ Stats:
 Top:
   Header: '!&8&m      &r &dTop 10 &7- &f%stat% &8&m      '
   Line: '!&e#%rank% &f%player% &8- &a%value%'
+  Line-Active-Streak: '!&e#%rank% &2%player% &8- %value%'
   Empty: '!&7Nothing recorded yet.'
   Footer: ''
 
@@ -355,6 +356,7 @@ Menus:
       - '&e✔ Viewing'
     Entry:
       Name: '%medal% &f%player%'
+      Name-Active-Streak: '%medal% &2%player%'
       Lore:
         - '&7Score: %value%'
         - '&7Rank: %tier% &8(&f%elo%&8)'
@@ -641,6 +643,7 @@ Ranked:
 Leaderboards:
   Unranked: 'Unranked'
   Value: '&a%value%'
+  Value-Active-Streak: '&2%value%'
   Value-Elo: '&f%value% &8(%tier%&8)'
   Boards:
     elo: {Name: '&6&lRanked Top Players', Desc: 'Highest rated fighters in FFA and duels.'}
@@ -652,6 +655,7 @@ Leaderboards:
   Display:
     Header: '&8&m    &r %board% &8&m    '
     Line: '%medal% &f%player% &8- %value%'
+    Line-Active-Streak: '%medal% &2%player% &8- %value%'
     Empty: '&7No rankings recorded yet.'
     Footer: '&8/kp lb for full leaderboards'
   Admin:

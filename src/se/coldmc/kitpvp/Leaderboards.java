@@ -129,11 +129,25 @@ public final class Leaderboards implements Listener {
         return plugin.lang.has(key) ? plugin.lang.raw(key) : plugin.game.statName(b);
     }
 
+    /** True when this leaderboard entry represents a currently active (live) killstreak. */
+    public boolean isActiveStreak(PlayerData d, String board, double value) {
+        if (d == null) return false;
+        String b = normalizeBoard(board);
+        double cur = d.stat("streak");
+        if (cur <= 0) return false;
+        if (b.equals("streak")) return true;
+        if (b.equals("best_streak")) return cur >= value - 0.001;
+        return false;
+    }
+
     public String formatValue(PlayerData d, String board, double value) {
         String b = normalizeBoard(board);
         if (b.equals("elo")) {
             Ranked.Tier t = plugin.ranked.tierOf(value);
             return plugin.lang.raw("Leaderboards.Value-Elo", "value", Game.num(value), "tier", t.label());
+        }
+        if (isActiveStreak(d, b, value)) {
+            return plugin.lang.raw("Leaderboards.Value-Active-Streak", "value", Game.num(value));
         }
         return plugin.lang.raw("Leaderboards.Value", "value", Game.num(value));
     }
@@ -279,7 +293,10 @@ public final class Leaderboards implements Listener {
                     default -> "&7#" + e.rank;
                 };
                 String val = formatValue(e.data, db.board, e.value);
-                lines.add(plugin.lang.raw("Leaderboards.Display.Line",
+                String lineKey = isActiveStreak(e.data, db.board, e.value)
+                        ? "Leaderboards.Display.Line-Active-Streak"
+                        : "Leaderboards.Display.Line";
+                lines.add(plugin.lang.raw(lineKey,
                         "medal", medal, "rank", e.rank, "player", e.data.name, "value", val));
             }
         }

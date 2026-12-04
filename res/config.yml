@@ -230,7 +230,11 @@ Ranked:
   K-Factor-FFA: 20
   K-Factor-Duel: 32
   Min-Change: 1
-  # Rating assumed for ColdPlayersPlus bots when Bots.Affect-Stats is true. Bots are never ranked or saved.
+  # Extra ELO gain multiplier when beating a higher-ranked opponent (real player or higher-skill bot).
+  # Each 100 ELO the defeated opponent is above the winner adds Upset-Bonus-Per-100 to the winner's gain, up to Upset-Max-Multiplier.
+  Upset-Bonus-Per-100: 0.25
+  Upset-Max-Multiplier: 3.0
+  # Fallback rating for ColdPlayersPlus bots without a profile ELO (cpp_bot_elo metadata). Bots are never ranked or saved.
   Bot-Elo: 1000
   # Minimum fights (kills + deaths + duels) before a player appears on the Ranked leaderboard.
   Min-Games-For-Board: 1
