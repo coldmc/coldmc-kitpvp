@@ -483,6 +483,8 @@ public final class Game {
     /** coins, <stat>, kit.<stat> (this kit), kit:<Kit>.<stat>, tier:<Kit> */
     public double value(PlayerData d, Kit k, String name) {
         String low = name.toLowerCase(Locale.ROOT);
+        if (low.equals("elo")) return plugin.ranked.elo(d);
+        if (low.equals("peak_elo")) return plugin.ranked.peakElo(d);
         if (low.equals("coins")) return balance(d);
         if (low.equals("kd")) return d.kd();
         if (low.startsWith("tier:")) { Kit o = kit(name.substring(5)); return o == null ? 0 : owned(d, o); }
@@ -545,6 +547,7 @@ public final class Game {
             victim.data.set("streak", 0, null);
             double penalty = cfg().getDouble("Economy.Death-Penalty");
             if (penalty > 0) give(victim.data, -penalty);
+            plugin.leaderboards.markDirty();
         }
         victim.taggedUntil = 0;
         if (victim.kit != null) plugin.scripts.fire(victim, "death", killer == null ? null : killer.player, v.getLocation(), 0, false, null);
@@ -582,6 +585,8 @@ public final class Game {
             if (every > 0 && streak % every == 0) for (Session o : sessions.values()) lang().send(o.player, "Combat.Streak-Broadcast", "player", k.getName(), "streak", num(streak));
             if (every > 0 && streak % every == 0) kd.add("streaks_earned", 1, kKit);
             plugin.crates.onKill(killer, kd.stat("kills"), streak);
+            if (victim.duel == null) plugin.ranked.recordMatch(killer, victim, false);
+            plugin.leaderboards.markDirty();
             if (killer.kit != null) plugin.scripts.fire(killer, "kill", v, v.getLocation(), 0, false, null);
         } else {
             lang().send(v, "Combat.Death-Alone");
@@ -695,6 +700,7 @@ public final class Game {
             winner.data.add("duel_wins", 1, winner.kitId());
             loser.data.add("duel_losses", 1, loser.kitId());
             give(winner.data, reward);
+            plugin.ranked.recordMatch(winner, loser, true);
         }
         lang().send(winner.player, "Duel.Won", "player", loser.player.getName(), "reward", num(reward));
         if (counts) plugin.crates.onDuelWin(winner);
@@ -789,6 +795,7 @@ public final class Game {
             if (s.kit != null) plugin.scripts.fire(s, "tick", null, p.getLocation(), 0, false, null);
             plugin.challenges.tick(s);
         }
+        plugin.leaderboards.tick();
         if (!cfg().getBoolean("Combat.Hunger"))
             for (String w : arenaWorlds) {
                 org.bukkit.World world = Bukkit.getWorld(w);
@@ -815,9 +822,10 @@ public final class Game {
 
     /** The best players by one statistic (kit = null for overall). */
     public List<PlayerData> top(String stat, String kit, int n) {
+        String norm = Leaderboards.normalizeBoard(stat);
         List<PlayerData> l = new ArrayList<>(data.values());
-        l.removeIf(d -> d.bot);
-        Comparator<PlayerData> c = Comparator.comparingDouble(d -> stat.equals("coins") ? balance(d) : stat.equals("kd") ? d.kd() : kit == null ? d.stat(stat) : d.kitStat(kit, stat));
+        l.removeIf(d -> d.bot || (norm.equals("elo") && kit == null && !plugin.ranked.qualified(d)));
+        Comparator<PlayerData> c = Comparator.comparingDouble(d -> plugin.leaderboards.valueOf(d, norm, kit));
         l.sort(c.reversed());
         return l.subList(0, Math.min(n, l.size()));
     }

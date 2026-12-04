@@ -1234,6 +1234,117 @@ public final class Menus implements Listener {
         p.openInventory(m.inv);
     }
 
+    // ================================================================ ranked leaderboards
+
+    /** 5-row leaderboard menu: category tabs on row 1, podium (#2, #1, #3) on row 2, #4-#10 on row 3, #11-#17 on row 4, your standing + Close on row 5. */
+    public void openLeaderboards(Player p, String rawBoard) {
+        String board = Leaderboards.normalizeBoard(rawBoard);
+        if (!Leaderboards.BOARDS.contains(board)) board = "elo";
+        Menu m = menu(5, "Menus.Leaderboards.Title", "board", Lang.plain(Lang.color(plugin.leaderboards.boardTitle(board))));
+        fill(m, 0, 44);
+
+        // Row 1: category tabs
+        Object[][] tabs = {
+                {1, "elo", Material.NETHER_STAR},
+                {2, "best_streak", Material.BLAZE_POWDER},
+                {3, "streak", Material.FIRE_CHARGE},
+                {5, "kills", Material.DIAMOND_SWORD},
+                {6, "duel_wins", Material.GOLDEN_SWORD},
+                {7, "kd", Material.TARGET}
+        };
+        for (Object[] tab : tabs) {
+            int slot = (int) tab[0];
+            String id = (String) tab[1];
+            Material mat = (Material) tab[2];
+            boolean active = id.equals(board);
+            ItemStack icon = named(new ItemStack(mat),
+                    lang.text("Leaderboards.Boards." + id + ".Name"),
+                    lang.lore(active ? "Menus.Leaderboards.Tab-Active" : "Menus.Leaderboards.Tab-Lore",
+                            "desc", lang.raw("Leaderboards.Boards." + id + ".Desc")));
+            if (active) {
+                ItemMeta im = icon.getItemMeta();
+                im.setEnchantmentGlintOverride(true);
+                icon.setItemMeta(im);
+            }
+            set(m, slot, icon, (pl, c) -> openLeaderboards(pl, id));
+        }
+
+        // Rows 2-4: podium (#1 center, #2 left, #3 right), #4-#10, #11-#17
+        int[] slots = {13, 12, 14, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34};
+        List<Leaderboards.Entry> top = plugin.leaderboards.entries(board, null, slots.length);
+        if (top.isEmpty()) {
+            set(m, 22, button(mat("Empty", Material.BARRIER), "Leaderboards.Empty"), null);
+        } else {
+            for (int i = 0; i < top.size() && i < slots.length; i++) {
+                Leaderboards.Entry e = top.get(i);
+                set(m, slots[i], leaderboardHead(e.data(), e.rank(), board, e.value()), null);
+            }
+        }
+
+        // Row 5: viewer's own standing + close button
+        PlayerData self = game.data(p);
+        int myRank = plugin.leaderboards.rankOf(p.getUniqueId(), board);
+        String rankText = myRank > 0 ? "#" + myRank : lang.raw("Leaderboards.Unranked");
+        Ranked.Tier tier = plugin.ranked.tierOf(self);
+        Ranked.Tier next = plugin.ranked.nextTier(plugin.ranked.elo(self));
+        String nextLine = next == null
+                ? lang.raw("Menus.Leaderboards.Next-Max")
+                : lang.raw("Menus.Leaderboards.Next-Tier", "tier", next.label(), "need", Game.num(Math.max(0, next.minElo() - plugin.ranked.elo(self))));
+        ItemStack selfHead = playerHead(self.uuid, self.name);
+        set(m, 40, named(selfHead, lang.text("Menus.Leaderboards.Self.Name", "player", self.name, "position", rankText),
+                lang.lore("Menus.Leaderboards.Self.Lore",
+                        "position", rankText,
+                        "tier", tier.label(),
+                        "elo", Game.num(plugin.ranked.elo(self)),
+                        "peak", Game.num(plugin.ranked.peakElo(self)),
+                        "next", nextLine,
+                        "kills", Game.num(self.stat("kills")),
+                        "deaths", Game.num(self.stat("deaths")),
+                        "kd", Game.num(self.kd()),
+                        "best_streak", Game.num(self.stat("best_streak")),
+                        "streak", Game.num(self.stat("streak")),
+                        "duel_wins", Game.num(self.stat("duel_wins")))), null);
+
+        set(m, 44, nexoButton("Close", "skills_level_close", Material.BARRIER, "Close"), (pl, c) -> pl.closeInventory());
+        p.openInventory(m.inv);
+    }
+
+    private ItemStack leaderboardHead(PlayerData d, int rank, String board, double value) {
+        String medal = switch (rank) {
+            case 1 -> "&6&l#1";
+            case 2 -> "&f&l#2";
+            case 3 -> "&#cd7f32&l#3";
+            default -> "&e#" + rank;
+        };
+        Ranked.Tier tier = plugin.ranked.tierOf(d);
+        String val = plugin.leaderboards.formatValue(d, board, value);
+        ItemStack head = playerHead(d.uuid, d.name);
+        return named(head,
+                lang.text("Menus.Leaderboards.Entry.Name", "medal", medal, "rank", rank, "player", d.name),
+                lang.lore("Menus.Leaderboards.Entry.Lore",
+                        "value", val,
+                        "tier", tier.label(),
+                        "elo", Game.num(plugin.ranked.elo(d)),
+                        "kills", Game.num(d.stat("kills")),
+                        "deaths", Game.num(d.stat("deaths")),
+                        "kd", Game.num(d.kd()),
+                        "best_streak", Game.num(d.stat("best_streak")),
+                        "streak", Game.num(d.stat("streak")),
+                        "duel_wins", Game.num(d.stat("duel_wins"))));
+    }
+
+    private static ItemStack playerHead(UUID uuid, String name) {
+        ItemStack it = new ItemStack(Material.PLAYER_HEAD);
+        if (it.getItemMeta() instanceof org.bukkit.inventory.meta.SkullMeta sm) {
+            try {
+                com.destroystokyo.paper.profile.PlayerProfile prof = Bukkit.createProfile(uuid, name);
+                sm.setPlayerProfile(prof);
+            } catch (Exception ignored) {}
+            it.setItemMeta(sm);
+        }
+        return it;
+    }
+
     // ================================================================ soup station
 
     /** A chest of soup to take from. then(how many were taken) runs when it closes. */

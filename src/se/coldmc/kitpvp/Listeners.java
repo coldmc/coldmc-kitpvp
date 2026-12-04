@@ -265,6 +265,7 @@ public final class Listeners implements Listener {
                 case "duels" -> plugin.menus.openDuels(p);
                 case "challenges" -> plugin.menus.openChallenges(p);
                 case "achievements" -> plugin.menus.openAchievements(p, 1);
+                case "leaderboards", "leaderboard", "lb", "ranked" -> plugin.menus.openLeaderboards(p, "elo");
                 case "locked" -> {}
                 case "leave" -> p.performCommand("kitpvp leave");
                 case "stats" -> p.performCommand("kitpvp stats");

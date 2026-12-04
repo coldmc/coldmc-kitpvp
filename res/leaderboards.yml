@@ -1,0 +1,16 @@
+# Floating in-world KitPvP leaderboards (TextDisplay entities).
+# Boards: elo, best_streak, streak, kills, duel_wins, kd.
+# Placed at the Mushroom kp spawn (2.5, 20, -33.5); move or add more with /kp admin leaderboard set <id> <board>.
+Leaderboards:
+  ranked-spawn:
+    Board: elo
+    Location: 'world_kitbattle, -1.0, 22.5, -28.5, 0.0, 0.0'
+    Lines: 10
+    Scale: 1.1
+    Billboard: VERTICAL
+  streaks-spawn:
+    Board: best_streak
+    Location: 'world_kitbattle, 6.0, 22.5, -28.5, 0.0, 0.0'
+    Lines: 10
+    Scale: 1.1
+    Billboard: VERTICAL

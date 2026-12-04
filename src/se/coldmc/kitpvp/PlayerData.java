@@ -14,6 +14,8 @@ public final class PlayerData {
     public final UUID uuid;
     public String name = "?";
     public double coins;
+    public double elo;
+    public boolean hasElo;
     public final Map<String, Double> stats = new TreeMap<>();
     public final Map<String, Map<String, Double>> kitStats = new TreeMap<>();
     public final Map<String, Integer> tiers = new TreeMap<>();
@@ -53,6 +55,7 @@ public final class PlayerData {
         YamlConfiguration y = YamlConfiguration.loadConfiguration(f);
         d.name = y.getString("Name", "?");
         d.coins = y.getDouble("Coins", startCoins);
+        if (y.contains("Elo")) { d.elo = y.getDouble("Elo"); d.hasElo = true; }
         ConfigurationSection s = y.getConfigurationSection("Stats");
         if (s != null) for (String k : s.getKeys(false)) d.stats.put(k, s.getDouble(k));
         ConfigurationSection t = y.getConfigurationSection("Tiers");
@@ -81,6 +84,7 @@ public final class PlayerData {
         YamlConfiguration y = new YamlConfiguration();
         y.set("Name", name);
         y.set("Coins", coins);
+        if (hasElo) y.set("Elo", elo);
         stats.forEach((k, v) -> y.set("Stats." + k, v));
         tiers.forEach((k, v) -> y.set("Tiers." + k, v));
         kitStats.forEach((kit, m) -> m.forEach((k, v) -> y.set("Kit-Stats." + kit + "." + k, v)));

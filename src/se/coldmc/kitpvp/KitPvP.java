@@ -19,6 +19,8 @@ public final class KitPvP extends JavaPlugin {
     public Challenges challenges;
     public Extras extras;
     public Natives natives;
+    public Ranked ranked;
+    public Leaderboards leaderboards;
     /** Null when MythicLib is not installed. */
     MmoStats mmo;
     private boolean started;
@@ -33,6 +35,9 @@ public final class KitPvP extends JavaPlugin {
         getServer().getPluginManager().registerEvents(natives, this);
         crates = new Crates(this);
         challenges = new Challenges(this);
+        ranked = new Ranked(this);
+        leaderboards = new Leaderboards(this);
+        getServer().getPluginManager().registerEvents(leaderboards, this);
         reloadEverything();
         menus = new Menus(this);
         getServer().getPluginManager().registerEvents(new Listeners(this), this);
@@ -70,6 +75,8 @@ public final class KitPvP extends JavaPlugin {
         game.loadAll();
         crates.load();
         challenges.load();
+        ranked.load();
+        leaderboards.load();
         if (started) game.validateKits();
     }
 
@@ -91,5 +98,6 @@ public final class KitPvP extends JavaPlugin {
         for (Player p : new ArrayList<>(Bukkit.getOnlinePlayers())) if (game.session(p) != null) game.leave(p, true, true);
         game.saveDirty(true);
         natives.cleanup();
+        if (leaderboards != null) leaderboards.removeAllEntities();
     }
 }

@@ -102,7 +102,8 @@ public final class Commands implements TabExecutor {
                 if (d == null) lang.send(p, "General.Player-Not-Found", "player", a[1]);
                 else lang.send(p, d.uuid.equals(p.getUniqueId()) ? "Economy.Balance" : "Economy.Balance-Other", "player", d.name, "coins", Game.num(game.balance(d)));
             }
-            case "top", "leaderboard", "lb" -> top(p, a.length > 1 ? a[1].toLowerCase(Locale.ROOT) : "kills", arg(a, 2));
+            case "top" -> top(p, a.length > 1 ? a[1].toLowerCase(Locale.ROOT) : (plugin.ranked.enabled() ? "elo" : "kills"), arg(a, 2));
+            case "leaderboard", "leaderboards", "lb", "ranked" -> plugin.menus.openLeaderboards(p, a.length > 1 ? a[1] : "elo");
             case "duel" -> {
                 if (a.length < 2) lang.send(p, "Duel.Usage");
                 else game.duelRequest(p, Bukkit.getPlayerExact(a[1]));
@@ -128,6 +129,10 @@ public final class Commands implements TabExecutor {
         }
         if (kit == null) {
             lang.send(p, "Stats.Header", "player", d.name);
+            if (plugin.ranked.enabled()) {
+                lang.send(p, "Stats.Line", "stat", lang.raw("Stats.Names.elo"), "value", plugin.ranked.formatRank(d));
+                lang.send(p, "Stats.Line", "stat", lang.raw("Stats.Names.peak_elo"), "value", Game.num(plugin.ranked.peakElo(d)));
+            }
             for (String st : plugin.getConfig().getStringList("Stats.Shown")) lang.send(p, "Stats.Line", "stat", game.statName(st), "value", Game.num(d.stat(st)));
             lang.send(p, "Stats.Line", "stat", lang.raw("Stats.Names.kd"), "value", Game.num(d.kd()));
             lang.send(p, "Stats.Line", "stat", lang.raw("Stats.Names.streak"), "value", Game.num(d.stat("streak")));
@@ -147,13 +152,16 @@ public final class Commands implements TabExecutor {
 
     private void top(Player p, String stat, String kitId) {
         Kit kit = game.kit(kitId);
-        List<PlayerData> best = game.top(stat, kit == null ? null : kit.id, 10);
-        lang.send(p, "Top.Header", "stat", game.statName(stat) + (kit == null ? "" : lang.raw("Stats.With-Kit", "kit", kit.id)));
+        String norm = Leaderboards.normalizeBoard(stat);
+        List<PlayerData> best = game.top(norm, kit == null ? null : kit.id, 10);
+        String title = kit == null ? plugin.leaderboards.boardTitle(norm) : game.statName(norm) + lang.raw("Stats.With-Kit", "kit", kit.id);
+        lang.send(p, "Top.Header", "stat", title);
         int rank = 1;
         for (PlayerData d : best) {
-            double v = stat.equals("coins") ? game.balance(d) : stat.equals("kd") ? d.kd() : kit == null ? d.stat(stat) : d.kitStat(kit.id, stat);
-            if (v <= 0) break;
-            lang.send(p, "Top.Line", "rank", rank++, "player", d.name, "value", Game.num(v));
+            double v = plugin.leaderboards.valueOf(d, norm, kit == null ? null : kit.id);
+            if (!norm.equals("elo") && v <= 0) break;
+            String val = kit == null ? plugin.leaderboards.formatValue(d, norm, v) : Game.num(v);
+            lang.send(p, "Top.Line", "rank", rank++, "player", d.name, "value", val);
         }
         if (rank == 1) lang.send(p, "Top.Empty");
         lang.send(p, "Top.Footer");
@@ -209,6 +217,20 @@ public final class Commands implements TabExecutor {
                 }
                 lang.send(sender, "Admin.Coins-Set", "player", d.name, "coins", Game.num(game.balance(d)));
             }
+            case "elo" -> {
+                PlayerData d = game.dataByName(arg(a, 2));
+                if (d == null || a.length < 5) { lang.send(sender, "Admin.Usage", "usage", "/kp admin elo <player> <set|add|remove> <amount>"); return; }
+                double n = parseDouble(a[4]);
+                double cur = plugin.ranked.elo(d);
+                switch (a[3].toLowerCase(Locale.ROOT)) {
+                    case "set" -> plugin.ranked.setElo(d, n);
+                    case "add" -> plugin.ranked.setElo(d, cur + n);
+                    case "remove" -> plugin.ranked.setElo(d, cur - n);
+                    default -> { lang.send(sender, "Admin.Usage", "usage", "/kp admin elo <player> <set|add|remove> <amount>"); return; }
+                }
+                lang.send(sender, "Admin.Elo-Set", "player", d.name, "elo", Game.num(plugin.ranked.elo(d)), "tier", plugin.ranked.tierOf(d).label());
+            }
+            case "leaderboard", "lb" -> leaderboardAdmin(sender, p, a);
             case "stat" -> {
                 PlayerData d = game.dataByName(arg(a, 2));
                 if (d == null || a.length < 6) { lang.send(sender, "Admin.Usage", "usage", "/kp admin stat <player> <stat> <set|add|remove> <amount> [kit]"); return; }
@@ -315,6 +337,45 @@ public final class Commands implements TabExecutor {
     private static int parseInt(String s, int def) { try { return Integer.parseInt(s); } catch (NumberFormatException e) { return def; } }
     private static double parseDouble(String s) { try { return Double.parseDouble(s); } catch (NumberFormatException e) { return 0; } }
 
+    private void leaderboardAdmin(CommandSender sender, Player p, String[] a) {
+        String op = a.length < 3 ? "list" : a[2].toLowerCase(Locale.ROOT);
+        switch (op) {
+            case "list" -> {
+                lang.send(sender, "Leaderboards.Admin.List-Header");
+                if (plugin.leaderboards.displays.isEmpty()) { lang.send(sender, "Leaderboards.Admin.List-Empty"); return; }
+                for (Leaderboards.DisplayBoard db : plugin.leaderboards.displays.values()) {
+                    lang.send(sender, "Leaderboards.Admin.List-Line", "id", db.id, "board", db.board, "lines", db.lines, "location", db.location);
+                }
+            }
+            case "set", "create", "move" -> {
+                if (p == null) { lang.send(sender, "General.Players-Only"); return; }
+                if (a.length < 5) { lang.send(sender, "Admin.Usage", "usage", "/kp admin leaderboard set <id> <elo|best_streak|streak|kills|duel_wins|kd> [lines]"); return; }
+                String id = a[3].replaceAll("[^A-Za-z0-9_-]", "_");
+                String board = Leaderboards.normalizeBoard(a[4]);
+                int lines = a.length > 5 ? parseInt(a[5], 10) : 10;
+                Leaderboards.DisplayBoard db = plugin.leaderboards.setDisplay(id, board, p.getLocation().clone().add(0, 1.5, 0), lines);
+                lang.send(sender, "Leaderboards.Admin.Set", "id", db.id, "board", plugin.leaderboards.boardTitle(db.board), "lines", db.lines);
+            }
+            case "remove", "delete" -> {
+                if (a.length < 4) { lang.send(sender, "Admin.Usage", "usage", "/kp admin leaderboard remove <id>"); return; }
+                if (plugin.leaderboards.removeDisplay(a[3])) lang.send(sender, "Leaderboards.Admin.Removed", "id", a[3]);
+                else lang.send(sender, "Leaderboards.Admin.Not-Found", "id", a[3]);
+            }
+            case "refresh" -> {
+                plugin.leaderboards.refreshAll();
+                lang.send(sender, "Leaderboards.Admin.Refreshed", "count", plugin.leaderboards.displays.size());
+            }
+            case "tp" -> {
+                if (p == null) { lang.send(sender, "General.Players-Only"); return; }
+                Leaderboards.DisplayBoard db = plugin.leaderboards.display(arg(a, 3));
+                org.bukkit.Location loc = db == null ? null : Arena.toLocation(db.location);
+                if (loc == null) lang.send(sender, "Leaderboards.Admin.Not-Found", "id", String.valueOf(arg(a, 3)));
+                else p.teleport(loc);
+            }
+            default -> lang.send(sender, "Admin.Usage", "usage", "/kp admin leaderboard <list|set|remove|refresh|tp>");
+        }
+    }
+
     private void arena(CommandSender sender, Player p, String[] a) {
         String op = a.length < 3 ? "list" : a[2].toLowerCase(Locale.ROOT);
         Arena ar = game.arena(arg(a, 3));
@@ -404,18 +465,19 @@ public final class Commands implements TabExecutor {
         if (!admin && !sender.hasPermission("kitpvp.play") && !(sender instanceof Player sp && game.session(sp) != null)) return List.of();
         List<String> o = new ArrayList<>();
         if (a.length == 1) {
-            o.addAll(List.of("join", "leave", "kit", "upgrades", "shop", "crates", "challenges", "achievements", "spawn", "respawn", "stats", "balance", "top", "duel", "accept", "duels", "queue", "help"));
+            o.addAll(List.of("join", "leave", "kit", "upgrades", "shop", "crates", "challenges", "achievements", "spawn", "respawn", "stats", "balance", "top", "leaderboard", "lb", "ranked", "duel", "accept", "duels", "queue", "help"));
             if (admin) o.add("admin");
         } else if (a[0].equalsIgnoreCase("admin") && admin) {
-            if (a.length == 2) o.addAll(List.of("reload", "kiteditor", "itemeditor", "item", "arena", "join", "leave", "setkit", "settier", "coins", "keys", "station", "stat", "reset", "kill", "ability", "give", "help"));
+            if (a.length == 2) o.addAll(List.of("reload", "kiteditor", "itemeditor", "item", "arena", "leaderboard", "join", "leave", "setkit", "settier", "coins", "elo", "keys", "station", "stat", "reset", "kill", "ability", "give", "help"));
             else switch (a[1].toLowerCase(Locale.ROOT)) {
                 case "item" -> { if (a.length == 3) o.addAll(List.of("name", "addlore", "clearlore", "enchant", "model", "ability", "unbreakable", "text")); else if (a[2].equalsIgnoreCase("ability")) o.addAll(plugin.scripts.abilities.keySet()); }
                 case "arena" -> { if (a.length == 3) o.addAll(List.of("list", "create", "addspawn", "clearspawns", "saferadius", "enable", "disable", "remove", "tp")); else if (a.length == 4) game.arenas.values().forEach(x -> o.add(x.id)); }
+                case "leaderboard", "lb" -> { if (a.length == 3) o.addAll(List.of("list", "set", "remove", "refresh", "tp")); else if (a.length == 4 && !a[2].equalsIgnoreCase("list") && !a[2].equalsIgnoreCase("refresh")) plugin.leaderboards.displays.values().forEach(x -> o.add(x.id)); else if (a.length == 5 && a[2].equalsIgnoreCase("set")) o.addAll(Leaderboards.BOARDS); }
                 case "join", "leave", "reset", "give" -> { if (a.length == 3) Bukkit.getOnlinePlayers().forEach(x -> o.add(x.getName())); else if (a.length == 4 && a[1].equalsIgnoreCase("join")) game.arenas.values().forEach(x -> o.add(x.id)); }
                 case "kill" -> { if (a.length <= 4) game.sessions.values().forEach(x -> o.add(x.player.getName())); }
                 case "setkit", "settier" -> { if (a.length == 3) Bukkit.getOnlinePlayers().forEach(x -> o.add(x.getName())); else if (a.length == 4) game.kits.values().forEach(k -> o.add(k.id)); }
                 case "keys" -> { if (a.length == 3) Bukkit.getOnlinePlayers().forEach(x -> o.add(x.getName())); else if (a.length == 4) o.addAll(List.of("set", "add", "remove")); else if (a.length == 6) plugin.crates.crates.values().forEach(x -> o.add(x.id)); }
-                case "coins" -> { if (a.length == 3) Bukkit.getOnlinePlayers().forEach(x -> o.add(x.getName())); else if (a.length == 4) o.addAll(List.of("set", "add", "remove")); }
+                case "coins", "elo" -> { if (a.length == 3) Bukkit.getOnlinePlayers().forEach(x -> o.add(x.getName())); else if (a.length == 4) o.addAll(List.of("set", "add", "remove")); }
                 case "stat" -> { if (a.length == 3) Bukkit.getOnlinePlayers().forEach(x -> o.add(x.getName())); else if (a.length == 4) o.addAll(plugin.getConfig().getStringList("Stats.Shown")); else if (a.length == 5) o.addAll(List.of("set", "add", "remove")); else if (a.length == 7) game.kits.values().forEach(k -> o.add(k.id)); }
                 default -> {}
             }
@@ -424,7 +486,8 @@ public final class Commands implements TabExecutor {
             case "kit", "kits", "upgrade", "buy" -> game.kits.values().forEach(k -> { if (k.enabled && !k.hidden) o.add(k.id); });
             case "stats" -> { Bukkit.getOnlinePlayers().forEach(x -> o.add(x.getName())); game.kits.values().forEach(k -> o.add(k.id)); }
             case "balance", "duel" -> Bukkit.getOnlinePlayers().forEach(x -> o.add(x.getName()));
-            case "top" -> { if (a.length == 2) { o.addAll(plugin.getConfig().getStringList("Stats.Shown")); o.addAll(List.of("coins", "kd")); } else game.kits.values().forEach(k -> o.add(k.id)); }
+            case "top" -> { if (a.length == 2) { o.addAll(Leaderboards.BOARDS); o.addAll(plugin.getConfig().getStringList("Stats.Shown")); o.add("coins"); } else game.kits.values().forEach(k -> o.add(k.id)); }
+            case "leaderboard", "leaderboards", "lb", "ranked" -> { if (a.length == 2) o.addAll(Leaderboards.BOARDS); }
             default -> {}
         }
         String last = a[a.length - 1].toLowerCase(Locale.ROOT);

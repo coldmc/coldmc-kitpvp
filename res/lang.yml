@@ -42,6 +42,11 @@ Lobby-Items:
     Name: '&a&lShop &7(right-click)'
     Lore:
       - '&7Buy kits you do not own yet.'
+  leaderboards:
+    Name: '&6&lLeaderboards &7(right-click)'
+    Lore:
+      - '&7Ranked top players, killstreaks,'
+      - '&7and arena standings.'
   crates:
     Name: '&6&lCrates &7(right-click)'
     Lore:
@@ -140,6 +145,8 @@ Stats:
   Names:
     kills: 'Wins'
     deaths: 'Deaths'
+    elo: 'Rank'
+    peak_elo: 'Peak rating'
     kd: 'Wins per death'
     streak: 'Current streak'
     best_streak: 'Best streak'
@@ -179,7 +186,7 @@ Help:
     - '&f/kp spawn &8- &7back to the start'
     - '&f/kp duel <player> &8/ &f/kp accept &8- &71v1'
     - '&f/kp stats [player] [kit] &8- &7statistics'
-    - '&f/kp top [stat] [kit] &8- &7the best ten'
+    - '&f/kp lb [board] &8/ &f/kp top [stat] [kit] &8- &7ranked leaderboards & streaks'
     - '&f/kp balance &8- &7your coins'
   Admin-Hint: '!&c/kp admin help &8- &7admin commands'
   Admin:
@@ -188,11 +195,13 @@ Help:
     - '&f/kp admin itemeditor &8- &7customize the item in your hand'
     - '&f/kp admin item <name|addlore|clearlore|enchant|model|ability|unbreakable|text> &8- &7the same, typed'
     - '&f/kp admin arena <list|create|addspawn|clearspawns|saferadius|enable|disable|remove|tp>'
+    - '&f/kp admin leaderboard <list|set|remove|refresh|tp> &8- &7floating leaderboards'
     - '&f/kp admin reload &8- &7re-read config, lang, abilities, arenas and kits'
     - '&f/kp admin join|leave <player> [arena]'
     - '&f/kp admin setkit <player> <kit> [tier] &8- &7put a kit on someone'
     - '&f/kp admin settier <player> <kit> <tier> &8- &7what they own'
     - '&f/kp admin coins <player> <set|add|remove> <n>'
+    - '&f/kp admin elo <player> <set|add|remove> <n>'
     - '&f/kp admin use <player> <ability> [target] &8- &7run an ability now'
     - '&f/kp admin keys <player> <set|add|remove> <n> [crate]'
     - '&f/kp admin station &8- &7make the block you look at a soup station (or undo it)'
@@ -209,6 +218,7 @@ Admin:
   No-Such-Tier: '&f%kit%&7 has no tier &f%tier%&7.'
   Tier-Set: '&f%player%&7 now owns &f%kit%&7 at tier &f%tier%&7.'
   Coins-Set: '&f%player%&7 now has &6%coins% coins&7.'
+  Elo-Set: '&f%player%&7 is now %tier% &8(&f%elo%&8)&7.'
   Stat-Set: '&f%player%&7: %stat% = &f%value%&7.'
   Reset: 'The record of &f%player%&7 is wiped.'
   Keys-Set: '&f%player%&7 now has &f%keys%&7 keys for %crate%&7.'
@@ -332,6 +342,37 @@ Menus:
       - '&c✘ &7%progress%&8/&7%goal%'
   Soup-Station:
     Title: '&8Soup'
+  Leaderboards:
+    Title: '&8Leaderboards &7- %board%'
+    Empty: {Name: '&7Nothing recorded yet', Lore: ['&7Fight in the arena to claim a spot.']}
+    Tab-Lore:
+      - '&7%desc%'
+      - ''
+      - '&a▸ Click &7to view'
+    Tab-Active:
+      - '&7%desc%'
+      - ''
+      - '&e✔ Viewing'
+    Entry:
+      Name: '%medal% &f%player%'
+      Lore:
+        - '&7Score: %value%'
+        - '&7Rank: %tier% &8(&f%elo%&8)'
+        - ''
+        - '&7Wins: &f%kills%  &7Deaths: &f%deaths%  &7K/D: &f%kd%'
+        - '&7Best streak: &e%best_streak%  &7Active: &6%streak%'
+        - '&7Duels won: &b%duel_wins%'
+    Self:
+      Name: '&d&lYour Standing &8(%position%)'
+      Lore:
+        - '&7Rank: %tier% &8(&f%elo%&8)  &7Peak: &f%peak%'
+        - '%next%'
+        - ''
+        - '&7Wins: &f%kills%  &7Deaths: &f%deaths%  &7K/D: &f%kd%'
+        - '&7Best streak: &e%best_streak%  &7Active: &6%streak%'
+        - '&7Duels won: &b%duel_wins%'
+    Next-Tier: '&7Next rank: %tier% &8(&f%need% &7needed&8)'
+    Next-Max: '&d✦ Highest rank reached'
   Kit:
     Rarity:
       - '%rarity%'
@@ -589,3 +630,35 @@ Soup-Station:
   Cooldown: 'More soup in &f%seconds%s&7.'
   Added: 'This block now hands out soup.'
   Removed: 'This block no longer hands out soup.'
+
+Ranked:
+  Format: '%tier% &8(&f%elo%&8)'
+  Gain: '&a+%change% rating &8→ &r%tier% &8(&f%elo%&8)'
+  Loss: '&c-%change% rating &8→ &r%tier% &8(&f%elo%&8)'
+  Promoted: 'You reached %tier% &8(&f%elo% rating&8)&7!'
+  Demoted: 'You dropped to %tier% &8(&f%elo% rating&8)&7.'
+
+Leaderboards:
+  Unranked: 'Unranked'
+  Value: '&a%value%'
+  Value-Elo: '&f%value% &8(%tier%&8)'
+  Boards:
+    elo: {Name: '&6&lRanked Top Players', Desc: 'Highest rated fighters in FFA and duels.'}
+    best_streak: {Name: '&e&lBest Killstreaks', Desc: 'Longest killstreaks ever reached.'}
+    streak: {Name: '&c&lActive Killstreaks', Desc: 'Fighters currently on a streak.'}
+    kills: {Name: '&b&lTop Wins', Desc: 'Most total arena wins.'}
+    duel_wins: {Name: '&d&lTop Duelists', Desc: 'Most 1v1 duel victories.'}
+    kd: {Name: '&a&lTop K/D Ratio', Desc: 'Best win-to-death ratio.'}
+  Display:
+    Header: '&8&m    &r %board% &8&m    '
+    Line: '%medal% &f%player% &8- %value%'
+    Empty: '&7No rankings recorded yet.'
+    Footer: '&8/kp lb for full leaderboards'
+  Admin:
+    List-Header: '!&8&m      &r &dFloating Leaderboards &8&m      '
+    List-Empty: '!&7None placed yet. Use /kp admin leaderboard set <id> <board>.'
+    List-Line: '!&f%id% &8- &e%board% &8(&7top %lines%&8) &7@ %location%'
+    Set: 'Leaderboard &f%id%&7 (%board%&7, top %lines%) placed where you stand.'
+    Removed: 'Leaderboard &f%id%&7 removed.'
+    Not-Found: 'There is no leaderboard called &f%id%&7.'
+    Refreshed: 'Refreshed &f%count%&7 floating leaderboards.'

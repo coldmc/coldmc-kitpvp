@@ -38,6 +38,10 @@ Join:
       Slot: 2
       Item: CLOCK
       Action: shop
+    leaderboards:
+      Slot: 3
+      Item: NETHER_STAR
+      Action: leaderboards
     # Used on a player it asks them for a 1v1 (both click each other and the duel starts);
     # used on nothing it opens the challenge menu.
     challenges:
@@ -217,3 +221,29 @@ Crates:
 Achievements:
   # Tell everyone in the arena when someone unlocks one.
   Broadcast: false
+
+# Ranked ELO rating and tier ladder (FFA kills and Duels both adjust rating).
+Ranked:
+  Enabled: true
+  Starting-Elo: 1000
+  Min-Elo: 0
+  K-Factor-FFA: 20
+  K-Factor-Duel: 32
+  Min-Change: 1
+  # Rating assumed for ColdPlayersPlus bots when Bots.Affect-Stats is true. Bots are never ranked or saved.
+  Bot-Elo: 1000
+  # Minimum fights (kills + deaths + duels) before a player appears on the Ranked leaderboard.
+  Min-Games-For-Board: 1
+  # Name:colour:minElo (lowest to highest).
+  Tiers:
+    - 'Bronze:&#cd7f32:0'
+    - 'Silver:&7:1100'
+    - 'Gold:&e:1250'
+    - 'Platinum:&b:1400'
+    - 'Diamond:&#00a9ff:1600'
+    - 'Master:&#aa60ff:1850'
+    - 'Grandmaster:&#ff4f63:2100'
+
+# Floating in-world leaderboards (TextDisplay entities) are stored in leaderboards.yml.
+Leaderboards:
+  Refresh-Seconds: 15
