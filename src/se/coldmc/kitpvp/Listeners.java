@@ -402,7 +402,10 @@ public final class Listeners implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onItemDamage(PlayerItemDamageEvent e) {
-        if (game.session(e.getPlayer()) != null && !cfg("Combat.Item-Durability")) e.setCancelled(true);
+        if (game.session(e.getPlayer()) == null || cfg("Combat.Item-Durability")) return;
+        // Pre-damaged items (e.g. Assassin's 1-use golden sword) are meant to break after their remaining uses.
+        if (e.getItem().getItemMeta() instanceof org.bukkit.inventory.meta.Damageable dm && dm.hasDamage() && dm.getDamage() > 0) return;
+        e.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
