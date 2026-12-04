@@ -30,11 +30,21 @@ import io.lumine.mythic.lib.api.stat.modifier.TemporaryStatModifier;
  * On leave (also on quit at LOWEST and on a profile switch, both of which end the session first) the
  * held modifiers are put back and MMOCore and MMOItems are asked to recalculate on top.
  *
+ * <p>MMOItems modifiers (key {@code MMOItems}) are stripped while inside Kit PvP but never held or
+ * manually re-registered: MMOItems' {@code InventoryResolver} tracks its modifiers by UUID inside
+ * each {@code EquippedItem} and only removes the ones it tracks, so re-registering old {@code MMOItems}
+ * modifiers leaves permanent orphans that stack on top of the freshly equipped armor every join/leave.
+ * Instead, {@link #restore(Player)} runs after the real inventory is restored and resets MMOItems'
+ * {@code InventoryResolver} ({@code onClose()} then {@code initialize()}), which clears any stray
+ * {@code MMOItems} modifiers and re-applies the real armour and MMOInventory accessories cleanly once.
+ *
  * <p>Temporary modifiers (timed buffs) are removed and not held: they would otherwise come back after
  * their time ran out and never expire. Nothing is written to disk: after a crash MMOCore and MMOItems
  * rebuild every modifier at the next login, as they do at every login.
  */
 final class MmoStats {
+    private static final String MMOITEMS_KEY = "MMOItems";
+
     private static final class Held {
         final UUID profile;
         /** stat -> key -> the modifiers last seen under that key */
@@ -76,6 +86,7 @@ final class MmoStats {
             for (StatModifier m : new ArrayList<>(inst.getModifiers())) {
                 inst.removeModifier(m.getUniqueId());
                 if (m instanceof TemporaryStatModifier) continue;
+                if (MMOITEMS_KEY.equals(m.getKey())) continue; // owned by MMOItems InventoryResolver; rebuilt on leave
                 if (fresh == null) fresh = new HashMap<>();
                 fresh.computeIfAbsent(m.getKey(), k -> new ArrayList<>()).add(m);
             }
@@ -84,7 +95,7 @@ final class MmoStats {
         }
     }
 
-    /** On leave or quit: put it all back, then let MMOCore and MMOItems recalculate. Call before health is restored. */
+    /** On leave or quit: put non-item modifiers back, then let MMOCore and MMOItems recalculate from the restored inventory. Call after inventory is restored and before health is set. */
     void restore(Player p) {
         Held h = held.remove(p.getUniqueId());
         if (h == null || !available || !MMOPlayerData.has(p)) return;
@@ -95,6 +106,7 @@ final class MmoStats {
             Set<String> present = new HashSet<>();
             for (StatModifier m : inst.getModifiers()) present.add(m.getKey());
             for (Map.Entry<String, List<StatModifier>> k : st.getValue().entrySet()) {
+                if (MMOITEMS_KEY.equals(k.getKey())) continue;
                 if (present.contains(k.getKey())) continue; // its owner already put a newer one back
                 for (StatModifier m : k.getValue()) inst.registerModifier(m);
             }
@@ -104,19 +116,25 @@ final class MmoStats {
 
     boolean holding(Player p) { return held.containsKey(p.getUniqueId()); }
 
-    /** MMOCore rebuilds class, attribute and profession stats; MMOItems re-reads the gear just given back. */
+    /** MMOCore rebuilds class, attribute and profession stats; MMOItems resets its InventoryResolver and re-reads the restored gear and MMOInventory accessories once. */
     private void refresh(Player p) {
         try {
             Class<?> pd = Class.forName("net.Indyuce.mmocore.api.player.PlayerData");
-            Object data = pd.getMethod("get", org.bukkit.OfflinePlayer.class).invoke(null, p);
-            Object stats = pd.getMethod("getStats").invoke(data);
-            stats.getClass().getMethod("updateStats").invoke(stats);
+            if (Boolean.TRUE.equals(pd.getMethod("has", Player.class).invoke(null, p))) {
+                Object data = pd.getMethod("get", org.bukkit.OfflinePlayer.class).invoke(null, p);
+                Object stats = pd.getMethod("getStats").invoke(data);
+                stats.getClass().getMethod("updateStats").invoke(stats);
+            }
         } catch (ClassNotFoundException ignored) {
         } catch (Throwable t) { plugin.getLogger().warning("MMOCore stat refresh for " + p.getName() + ": " + t); }
         try {
             Class<?> pd = Class.forName("net.Indyuce.mmoitems.api.player.PlayerData");
-            Object data = pd.getMethod("get", org.bukkit.OfflinePlayer.class).invoke(null, p);
-            pd.getMethod("updateInventory").invoke(data);
+            if (Boolean.TRUE.equals(pd.getMethod("has", Player.class).invoke(null, p))) {
+                Object data = pd.getMethod("get", org.bukkit.OfflinePlayer.class).invoke(null, p);
+                Object inv = pd.getMethod("getInventory").invoke(data);
+                inv.getClass().getMethod("onClose").invoke(inv);
+                inv.getClass().getMethod("initialize").invoke(inv);
+            }
         } catch (ClassNotFoundException ignored) {
         } catch (Throwable t) { plugin.getLogger().warning("MMOItems stat refresh for " + p.getName() + ": " + t); }
     }

@@ -221,7 +221,6 @@ public final class Game {
         if (!p.teleport(spawn)) {       // another plugin refused the teleport: hand everything back
             sessions.remove(p.getUniqueId());
             strip(p);
-            if (plugin.mmo != null) plugin.mmo.restore(p);
             restoreSnapshot(p, false);
             lang().send(p, "Join.No-Spawn", "arena", arena.id);
             return false;
@@ -242,7 +241,6 @@ public final class Game {
         plugin.scripts.fire(s, "leave", null, p.getLocation(), 0, false, null);
         sessions.remove(p.getUniqueId());
         strip(p);
-        if (plugin.mmo != null) plugin.mmo.restore(p);   // before the health comes back, so max health is right again
         restoreSnapshot(p, teleportBack);
         if (s.data.dirty && !s.data.bot) try { s.data.save(playerFile(s.data.uuid)); } catch (Exception e) { plugin.getLogger().warning("players: " + e); }
         if (!quiet) lang().send(p, "Leave.Left");
@@ -297,12 +295,23 @@ public final class Game {
 
     private void restoreSnapshot(Player p, boolean teleport) {
         File f = snapshotFile(p.getUniqueId());
-        if (!f.exists()) return;
+        if (!f.exists()) {
+            if (plugin.mmo != null) plugin.mmo.restore(p);
+            return;
+        }
         YamlConfiguration y = YamlConfiguration.loadConfiguration(f);
         try {
             ItemStack[] items = ItemStack.deserializeItemsFromBytes(Base64.getDecoder().decode(y.getString("Inventory", "")));
             p.getInventory().setContents(items);
-        } catch (Exception e) { plugin.getLogger().severe("Could not restore the inventory of " + p.getName() + " from " + f + ": " + e); return; }
+        } catch (Exception e) {
+            plugin.getLogger().severe("Could not restore the inventory of " + p.getName() + " from " + f + ": " + e);
+            if (plugin.mmo != null) plugin.mmo.restore(p);
+            return;
+        }
+        // Restore MMO stats AFTER the real inventory/armour is back on the player and BEFORE
+        // saved health is applied, so MMOItems resolves the real gear once with no orphaned
+        // modifiers and MAX_HEALTH is already at its true value when setHealth() runs.
+        if (plugin.mmo != null) plugin.mmo.restore(p);
         try { p.setGameMode(GameMode.valueOf(y.getString("Game-Mode", "SURVIVAL"))); } catch (IllegalArgumentException ignored) {}
         p.setAllowFlight(y.getBoolean("Allow-Flight"));
         if (p.getAllowFlight()) p.setFlying(y.getBoolean("Flying"));
